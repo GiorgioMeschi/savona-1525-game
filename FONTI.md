@@ -10,6 +10,9 @@ Non esiste un rilievo della Savona del 1525. Piante, scavi e una descrizione del
 - Facciata a fasce bianche e nere con protiro, otto gradini e tre porte; presbiterio rialzato di sette gradini; loggia absidale con cinque colonne di marmo.
 - Ordine degli spazi e degli arredi principali della cattedrale (battistero, cappella di San Giovanni, coro al centro, cripta, altare con quattro colonne), dalla descrizione di Giordano e dagli studi di Varaldo e Venturino. Le forme sono ipotetiche.
 - Tracciato di mura e porte, strade principali, darsena, moli, e le torri attorno al Brandale.
+- Piazza del Brandale: torre su sei archi acuti con stalla, anelli e scala; palazzo degli Anziani con loggia e storie dei Romani dipinte; San Pietro sul lato destro; loggetta del 1484; Madonna affrescata nel 1513; grande olmo. Torre, palazzo e torri Corsi e Riario esistono ancora: archi, muratura e proporzioni sono confrontati con le foto di oggi.
+- Porta Bellaria: ponte levatoio sul fosso e saracinesca; le fondamenta sono state ritrovate sotto corso Italia.
+- Arsenale: capace di 25-30 galee, a più archi, cinto di mura, con porta sotto San Giorgio e cisterna; in gran parte diroccato nel 1516-1518.
 
 ## Pezzi autentici, posizione documentata
 
@@ -25,6 +28,11 @@ Non esiste un rilievo della Savona del 1525. Piante, scavi e una descrizione del
 - Alzati dei castelli, delle porte, di San Domenico e degli altri edifici religiosi.
 - Tutte le circa 1.280 case e i lotti; 15 delle 27 torri; l'altezza delle torri. Le stanze dietro le finestre sono inventate; i vetri a tondi e a losanghe, allora costosi, sono messi solo nelle case agiate.
 - Strade: botteghe, insegne, tende, panni stesi, edicole, pozzi, archi fra le case, comignoli, canalette, sporco. Sono pensati per analogia con altri borghi liguri.
+- Mura e porte: merli, feritoie, piombatoi, stemmi, battenti, rappezzi, edera e segni di usura; larghezza e profondità del fosso di Bellaria.
+- Campagna: ondulazioni, scarpate, fasce, muretti a secco, confini dei campi e posizione degli alberi. Il rilievo generale segue la quota attuale del terreno.
+- Fonte battesimale: la fronte è scolpita ricalcando la fotografia; gli altri tre lati ripetono lo stesso disegno, i gradini sono ipotetici.
+- Brandale: parte alta della torre, facciata del palazzo, forma di San Pietro e della loggetta, vessillo di rame, posizione di olmo e pozzo. I dipinti originali sono perduti: quelli che si vedono sono immagini generate. Il palazzo di Giustizia non è ricostruito, perché manca una posizione sicura.
+- Arsenale: campate rimaste in piedi, scafo in costruzione, corderia, magazzini, attrezzi.
 - Porto: navi, gru a ruota, botti, balle, reti e altre merci.
 - Paesaggio: boschi, orti, campi, erba, forma minuta della rocca e massi al suo piede, dune e ciottoli delle spiagge. Larghezza e anse del Letimbro, stagni, forma del ponte, colture della piana, S. Agostino e il borgo.
 - Le tre torri sul ciglio verso il mare: le fonti parlano di mura e torri, ma numero e posto sono supposti.
@@ -48,6 +56,8 @@ Le piante storiche, sovrapposte tra loro, non coincidono: gli scarti misurati va
 - Il Letimbro: la foce una ventina di metri più a levante di oggi, gli stagni, il ponte delle Pile, gli orti e i borghi fuori porta Bellaria vengono dagli Atti della Società Savonese di Storia Patria e dalla descrizione di Ottobono Giordano; il corso segue la mappa attuale di OpenStreetMap
 - C. Varaldo, [Lo scavo della cattedrale medievale di Savona](https://www.museoarcheosavona.it/wp-content/uploads/2023/03/Lo-scavo-della-cattedrale-medievale-di-Savona.pdf)
 - C. Varaldo, [Savona: dai castelli medievali alla fortezza cinquecentesca genovese](https://www.museoarcheosavona.it/wp-content/uploads/2023/03/Savona-dai-castelli-alla-fortezza-genovese.pdf)
+- M.N. Russo, Contributo alla storia del Comune di Savona. Documenti inediti circa il Brandale e annessi edifici comunali, Atti della Deputazione di Storia Patria per la Liguria, Sezione di Savona, XVIII, 1936
+- Foto attuali usate per il confronto, su Wikimedia Commons: [piazza](https://commons.wikimedia.org/wiki/File:Savona_-_Piazza_del_Brandale,_veduta.jpg), [torre Riario](https://commons.wikimedia.org/wiki/File:Savona_-_Torre_Riario.jpg), [torre Corsi](https://commons.wikimedia.org/wiki/File:Savona_-_Torre_Corsi.jpg), [vera di pozzo](https://commons.wikimedia.org/wiki/File:Ci%C3%A0ssa_do_Brand%C3%A2_(S%C3%A0nn-a)_-_r%C3%A8sti_archiol%C3%B2gichi_(1).jpg)
 - [Il Priamàr, Atti della Società Savonese di Storia Patria XXX, 1959](https://www.storiapatriasavona.it/storiapatria/wp-content/uploads/2021/05/SSSP-30-1959.pdf), con la descrizione di Ottobono Giordano (circa 1525), l'incontro dei re del 1507 e le tavole di G.B.N. Besio
 - [A. Nicolini, Nel porto di Savona, 1500-1528](https://memoriedigitaliliguri.it/Docs/Biblioteca_Digitale/SB/5e8c2948172f5c5e0abcd9e8f49f6f79/Estratti/105d2132e3b2ab078889217d71667c4b.pdf), 2019: navi e merci
 - [1507 in France](https://en.wikipedia.org/wiki/1507_in_France), [Italian Wars of 1499–1504](https://en.wikipedia.org/wiki/Italian_War_of_1499%E2%80%931504) e [Germaine of Foix](https://en.wikipedia.org/wiki/Germaine_of_Foix), Wikipedia: date, guerra per Napoli, trattato di Blois
