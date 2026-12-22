@@ -1,0 +1,32 @@
+name: Pubblica il sito
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepara i file del sito
+        run: rsync -a --exclude .git --exclude .github --exclude README.md ./ "$RUNNER_TEMP/sito/"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/sito
+      - id: deploy
+        uses: actions/deploy-pages@v5
