@@ -9,6 +9,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: pages
@@ -28,5 +29,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/sito
+      - name: Aspetta che l'archivio sia visibile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" -q .total_count || echo 0)
+            [ "$n" -ge 1 ] && break
+            sleep 4
+          done
+          sleep 10
       - id: deploy
         uses: actions/deploy-pages@v5
