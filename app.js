@@ -5863,10 +5863,12 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz; vNW=normalize(mat3(modelMatrix)*objec
 varying vec3 vW; varying vec3 vNW; 
 #ifdef FIUME
 #define YS (vColor.g*4.)
+#define BG .12
 #define GR 0.
 #define AL 0.
 #else
 #define YS vW.y
+#define BG .85
 #define GR vColor.g
 #define AL .75
 #endif
@@ -5931,8 +5933,8 @@ uniform sampler2D uSuoli, uSuoli2; uniform highp sampler2DArray uSpD, uSpN; unif
         #define STENDI(l,m,H,w) { float w0=w; if(w0>.004){ strato(p,l,m,H,vd,sd,vi,gx,gy,c1,m1); float u=smoothstep(.30,.70,w0+(dot(c1,vec3(.33))-.2)*.7*(1.-abs(2.*w0-1.))); sa=mix(sa,c1,u); ciN=mix(ciN,m1,u); } }
         strato(p,0.,2.3,.018,vd,sd,vi,gx,gy,sa,ciN); sa*=vec3(1.04,1.,.95)*(.84+.32*med);
         float gh=clamp(smoothstep(1.75,1.0,y+1.3*(med-.5)+.6*(n2-.5))+.9*smoothstep(.55,.66,n1)*smoothstep(3.4,2.,y),0.,1.); STENDI(1.,1.7,.032,gh)
-        STENDI(2.,2.6,.085,smoothstep(.50,.64,fbm(p*.13+21.)+.10*(n2-.5))*smoothstep(1.9,1.2,y+.5*(med-.5))*smoothstep(.45,.8,y))
-        STENDI(3.,2.3,.016,smoothstep(.72,.42,y+.35*(n2-.5))*.85)
+        STENDI(2.,2.6,.085,smoothstep(.50,.64,fbm(p*.13+21.)+.10*(n2-.5))*smoothstep(1.9,1.2,y+.5*(med-.5))*smoothstep(.45*BG/.85,.8*BG/.85,y))
+        STENDI(3.,2.3,.016,smoothstep(.72,.42,y+.35*(n2-.5))*BG)
         float r1=abs(y-(1.02+.30*(fbm(p*.23)-.5))), r2=abs(y-(1.62+.4*(fbm(p*.17+5.)-.5))), alg=max(smoothstep(.085,.0,r1),.6*smoothstep(.06,.0,r2))*smoothstep(.45,.60,fbm(p*vec2(2.7,2.1)+11.)); sa=mix(sa,vec3(.062,.047,.028)*(.6+.9*n2),alg*AL);
         sa*=mix(vec3(1.),vec3(.58,.56,.53),smoothstep(.95,.35,y+.25*(n2-.5))); sa=mix(sa,prato*1.05,smoothstep(.50,.66,fbm(p*.45+17.)+.10*(n2-.5))*smoothstep(2.0,3.0,y)*.75);
         c=mix(c,sa,sab); }
