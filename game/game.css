@@ -1,0 +1,35 @@
+#comandi #game-play{color:#151c1c;background:#e7c68e;font-weight:700}
+#comandi #game-play:hover,#comandi #game-play:focus-visible{background:#f4d8a7}
+#comandi #game-play:disabled{opacity:.55;cursor:wait}
+.ingame #sopra,.ingame #sotto,.ingame #cartelli,.ingame #leva,.ingame #vinvito{display:none}
+.ingame #c{cursor:crosshair}
+#game-ui{position:fixed;inset:0;z-index:4;pointer-events:none;color:#f4e7d0}
+#game-ui[hidden],#game-ui [hidden]{display:none}
+.game-hud{position:absolute;inset:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:20px;user-select:none;background:linear-gradient(#121817e0,transparent)}
+.game-vitals,.game-navigation{display:grid;gap:7px;padding:12px 15px;border:1px solid #d5bd8b55;border-radius:4px;background:#171c1bed;font-size:14px;font-variant-numeric:tabular-nums}
+.game-vitals{min-width:170px}.game-vitals strong{color:#f2d191}
+.game-vitals meter{width:100%;height:13px;accent-color:#c7604f}
+.game-vitals meter::-webkit-meter-optimum-value{background:#c7604f}
+#game-stamina-meter{accent-color:#83b890}
+#game-stamina-meter::-webkit-meter-optimum-value{background:#83b890}
+.game-vitals meter::-webkit-meter-bar{background:#333d36;border:0}
+.game-destination{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.game-destination i{display:inline-block;color:#e7c68e;font-style:normal;text-align:center;width:16px}
+.game-destination:first-child i{color:#83dac8}
+.game-bottom{position:absolute;inset:auto 0 0;display:grid;justify-items:center;gap:8px;padding:28px 16px 21px;text-align:center;background:linear-gradient(transparent,#101514e6)}
+.game-bottom p{margin:0;text-shadow:0 1px 5px #000;min-height:20px}
+#game-prompt{color:#ffe0a2;font-weight:700}#game-notice{color:#f4ce98}
+.game-controls{color:#e2d5be;font-size:13px}
+.game-panel{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:#101615ab;pointer-events:auto}
+.game-card{width:min(360px,100%);box-sizing:border-box;padding:27px;border:1px solid #e7c68e6b;border-radius:5px;background:#18211ff5;box-shadow:0 14px 60px #0008}
+.game-card h2{margin:0 0 10px;font:400 32px/1.05 var(--serif)}
+.game-card p{margin:0 0 15px;line-height:1.55}
+.game-card dl{margin:18px 0;display:grid;gap:8px}
+.game-card dl div{display:flex;justify-content:space-between;gap:8px}
+.game-card dt,.game-card dd{margin:0}.game-card dd{font-variant-numeric:tabular-nums}
+.game-card dl div:last-child{padding-top:8px;border-top:1px solid #e7c68e55;font-weight:700}
+.game-actions{display:flex;gap:8px;flex-wrap:wrap}
+.game-actions button{padding:7px 12px;border-radius:3px;background:#e7c68e;color:#151c1c;font-weight:700}
+.game-actions button:last-child{background:#2f3c37;color:#f4e7d0}
+.game-actions button:hover{filter:brightness(1.15)}
+@media(max-width:600px){.game-hud{padding:10px;gap:8px}.game-vitals,.game-navigation{padding:8px;min-width:0}.game-bottom{padding-bottom:10px}}

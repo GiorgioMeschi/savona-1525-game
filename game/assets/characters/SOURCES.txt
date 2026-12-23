@@ -1,0 +1,22 @@
+Ranger.glb
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Quaternius Ranger outfit, Universal Base Characters and Universal Animation Libraries 1 and 2, Standard editions.
+https://quaternius.com/packs/modularcharacteroutfitsfantasy.html
+https://quaternius.com/packs/universalbasecharacters.html
+https://quaternius.com/packs/universalanimationlibrary.html
+https://quaternius.com/packs/universalanimationlibrary2.html
+
+Assembled from the CC0 head, Ranger outfit and retargeted clips from The Lost Storm at c49887daa781b80cf4f7c56c085a45560ddbdc57. Savona binds the selected outfit pieces to one rig and packs the meshes, textures and six clips into one GLB.
+https://github.com/marginsystems/the-lost-storm/blob/c49887daa781b80cf4f7c56c085a45560ddbdc57/ASSETS.md
+
+KnightArmour.glb
+Lowpoly PBR Knight Armour by soidev, CC BY 4.0 International.
+https://sketchfab.com/3d-models/lowpoly-pbr-knight-armour-7e8485a272784e6cb3b5bda68ff319fa
+https://creativecommons.org/licenses/by/4.0/
+
+CC BY preview copy obtained from the AY Document asset gallery.
+https://doc.ayootech.com/galeri/model/7e8485a272784e6cb3b5bda68ff319fa.glb
+
+Savona isolated the Clean variant, fitted and skinned it to the Ranger skeleton, resized its textures and added the same CC0 Quaternius motion clips credited above.
