@@ -1,5 +1,6 @@
 export const copy = {
   en: {
+    lootWeapon: 'E · Collect weapon and gold',
     play: 'Play', health: 'Health', gold: 'Gold', harbor: 'Harbor', hill: 'Priamàr',
     controls: 'WASD Move · Mouse Look · Left click Attack · Right click Block · Middle click Lock on · Space Dodge · E Interact · 1–4 Weapons · Esc Pause',
     loading: 'Preparing the city', paused: 'Paused', resume: 'Resume', restart: 'New run', exit: 'Back to explore',
@@ -14,6 +15,7 @@ export const copy = {
     weaponFound: '+{gold} gold · Found {weapon}', noTarget: 'No soldier in sight'
   },
   it: {
+    lootWeapon: 'E · Raccogli arma e oro',
     play: 'Gioca', health: 'Salute', gold: 'Oro', harbor: 'Porto', hill: 'Priamàr',
     controls: 'WASD Muoviti · Mouse Guarda · Clic sinistro Attacca · Clic destro Para · Clic centrale Aggancia · Spazio Schiva · E Interagisci · 1–4 Armi · Esc Pausa',
     loading: 'Preparazione della città', paused: 'In pausa', resume: 'Riprendi', restart: 'Nuova partita',

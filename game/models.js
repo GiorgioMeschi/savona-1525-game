@@ -1,4 +1,4 @@
-import { animateCharacter, attachShield, instantiateCharacter } from './characters.js';
+import { animateCharacter, attachShield, easePose, instantiateCharacter } from './characters.js';
 import { GUARD_HEALTH, WEAPONS } from './combat.js';
 
 const STARTER_GRIP = .76;
@@ -163,6 +163,13 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
     segment.quaternion.setFromUnitVectors(up, direction.normalize());
   }
 
+  function pointWeapon(rig, weapon, x, y, z, weight) {
+    direction.set(x, y, z).normalize();
+    correction.setFromUnitVectors(up, direction).premultiply(rotation);
+    rig.weaponHand.getWorldQuaternion(inverse).invert();
+    weapon.quaternion.slerp(inverse.multiply(correction), weight);
+  }
+
   function poseWeapon(unit, swing) {
     const { root, rig, weapon, weaponName, bow } = unit.model;
     const active = unit.health > 0 && unit.swing < swing.duration;
@@ -170,6 +177,7 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
     const windup = active && before ? unit.swing / swing.windup : 0;
     const contact = active ? (before ? windup :
       (swing.duration - unit.swing) / (swing.duration - swing.windup)) : 0;
+    const { step } = swing;
     if (weaponName === 'sword') {
       weapon.rotation.x = STARTER_GRIP + (STARTER_CONTACT_GRIP - STARTER_GRIP) * contact ** 2;
     } else if (weaponName === 'mace') {
@@ -177,23 +185,27 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
     } else if (active && weaponName === 'spear') {
       root.getWorldQuaternion(rotation);
       const thrust = contact ** 4;
-      aimArm(rig.weaponArm, rig.weaponHand, -.27, -.58 + .53 * thrust, .46 + .50 * thrust, Math.min(1, contact * 4));
-      direction.set(0, .43 - .45 * thrust, 1).normalize();
-      correction.setFromUnitVectors(up, direction).premultiply(rotation);
-      rig.weaponHand.getWorldQuaternion(inverse).invert();
+      const weight = easePose(Math.min(1, contact * 4));
+      const height = step === 1 ? -.34 : step === 2 ? .29 : 0;
+      const draw = step === 1 ? .24 : step === 2 ? -.16 : 0;
+      aimArm(rig.weaponArm, rig.weaponHand, -.27 + draw, -.58 + (.53 + height) * thrust,
+        .46 + .50 * thrust, weight);
       weapon.rotation.set(.50, 0, 0);
-      weapon.quaternion.slerp(inverse.multiply(correction), Math.min(1, contact * 4));
+      pointWeapon(rig, weapon, draw * (1 - thrust), .43 + (-.45 + height) * thrust, 1, weight);
     } else if (weaponName === 'spear') {
       weapon.rotation.set(.50, 0, 0);
     } else if (bow) {
-      const weight = Math.min(1, contact * 2.4);
+      const weight = easePose(Math.min(1, contact * 2.4));
       weapon.rotation.set(.42, 0, -.13);
       if (weight) {
+        const cant = step === 1 ? .49 : step === 2 ? -.24 : 0;
+        const height = step === 1 ? -.22 : step === 2 ? .24 : 0;
         root.getWorldQuaternion(rotation);
-        aimArm(rig.shieldArm, rig.shieldHand, .15, -.03, 1, weight);
-        aimArm(rig.weaponArm, rig.weaponHand, .65, .05 + .25 * windup, 1 - .9 * windup, weight);
+        aimArm(rig.shieldArm, rig.shieldHand, .15 + cant * .25, -.03 + height, 1, weight);
+        aimArm(rig.weaponArm, rig.weaponHand, .65, .05 + height + .25 * windup, 1 - .9 * windup, weight);
         rig.shieldHand.getWorldQuaternion(inverse).invert();
         weapon.quaternion.slerp(inverse.multiply(rotation), weight);
+        weapon.rotateZ(cant * weight);
       }
       const nock = bow.nocked.position.set(0, 0, -.115);
       if (windup > .30) {
@@ -205,11 +217,28 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
       stretchString(bow.bottom, nock, -.68);
       bow.nocked.visible = windup > .30;
     }
+    if (active && step > 0 && (weaponName === 'sword' || weaponName === 'mace')) {
+      root.getWorldQuaternion(rotation);
+      const weight = easePose(Math.min(1, contact * 3.8));
+      const sweep = (before ? -1 : 1) * (1 - contact);
+      if (step === 1) {
+        // Backhand paths open across the body and finish on the weapon side.
+        aimArm(rig.weaponArm, rig.weaponHand, -.13 - .93 * sweep, .07, .82, weight);
+        pointWeapon(rig, weapon, -1.35 * sweep, .16, 1, weight);
+      } else {
+        // The finisher raises the weapon, then cuts down through the contact frame.
+        const height = before ? 1 - .98 * contact : -.70 + .72 * contact;
+        aimArm(rig.weaponArm, rig.weaponHand, -.29, height, .76, weight);
+        pointWeapon(rig, weapon, -.13, height * 1.6 - .30, 1, weight);
+      }
+    }
   }
 
   function animate(unit, time, dt, swing, tell = false, imminent = false) {
     const { root, windup } = unit.model;
-    root.rotation.y = unit.yaw;
+    const turn = unit.yaw - root.rotation.y;
+    const turnWeight = -Math.expm1(-24 * dt);
+    root.rotation.y = dt ? root.rotation.y + Math.atan2(Math.sin(turn), Math.cos(turn)) * turnWeight : unit.yaw;
     windup.visible = tell && unit.health > 0;
     if (windup.visible) {
       const size = imminent ? 1.55 : 1.27 + .15 * Math.sin((time + unit.index) * 20);
@@ -269,13 +298,18 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
     pulse.material.opacity = 1 - progress;
   }
 
-  function coins(parent) {
+  function guardLoot(parent, weapon) {
     const root = joint(parent, 0, 0, 0);
     for (let i = 0; i < 3; i++) {
       const coin = part(root, round, gold, (i - 1) * .14, .11 + i * .06,
         Math.sin(i * 2) * .16, .21, .055, .21);
       coin.rotation.z = i * .29;
     }
+    const dropped = gear[weapon].clone(true);
+    dropped.position.set(.35, .065, -.33);
+    dropped.rotation.set(Math.PI / 2, 0, Math.PI / 5, 'YXZ');
+    dropped.scale.setScalar(.68);
+    root.add(dropped);
     return root;
   }
 
@@ -287,5 +321,5 @@ export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane
     return root;
   }
 
-  return { actor, animate, showGuardStatus, chest, highlightChest, dodgePulse, animateDodgePulse, coins, dock, equip, arrow };
+  return { actor, animate, showGuardStatus, chest, highlightChest, dodgePulse, animateDodgePulse, guardLoot, dock, equip, arrow };
 }

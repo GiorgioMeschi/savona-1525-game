@@ -1,6 +1,6 @@
-import { advanceSwing, beginDodge, chooseLockTarget, collectGold, createScore, DODGE_COST, faces,
+import { advanceSwing, applyHit, attackSeries, beginDodge, canLinkSwing, chooseLockTarget, collectGold, createScore, DODGE_COST, faces,
   GUARD_HEALTH, GUARD_WEAPONS, inReach, isDodgeWindow, LOCK_RANGE, MAX_HEALTH, MAX_STAMINA,
-  receiveHit, recoverStamina, spendStamina,
+  isStaggered, linkSwing, queueSwing, receiveHit, recoverStamina, spendStamina, startSwing,
   totalGold, WEAPONS } from './combat.js';
 import { copy } from './copy.js';
 import { loadCharacters } from './characters.js';
@@ -10,6 +10,8 @@ import { CHESTS, GUARDS, HARBOR, makeTerrain, PRIAMAR } from './world.js';
 const weaponKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'Escape', ...weaponKeys]);
 const ARROW_HEIGHT = 1.25;
+const DAMAGE_FLASH_DURATION = .58;
+const DAMAGE_FLASH_BUFFER = .44;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const distance = (from, to) => Math.hypot(to.x - from.x, to.z - from.z);
@@ -34,10 +36,14 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   const exit = get('exit');
   const panel = get('panel');
   const reticle = get('aim');
+  const damageFlash = get('damage');
   const prompt = get('prompt');
   const notice = get('notice');
   const keys = new Set();
   const pivot = new Vector();
+  const follow = new Vector();
+  const lockOffset = new Vector();
+  const nextOffset = new Vector();
   const eye = new Vector();
   const previous = new Vector();
   const aim = new Vector();
@@ -47,6 +53,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   let phase = 'idle';
   let models, group, player, score, guards, items, arrows;
   let yaw = 0, pitch = .29, elapsed = 0;
+  let cameraReach = 1;
   let rightHeld = false, didLock = false;
   let message = '', messageTime = 0, outcome = '';
   let nearby = null;
@@ -90,6 +97,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   function updatePanel() {
     panel.hidden = phase === 'running' || phase === 'dying' || phase === 'idle';
     if (phase !== 'running') reticle.hidden = true;
+    if (phase !== 'running' && phase !== 'dying') damageFlash.hidden = true;
     const result = phase === 'result';
     get('breakdown').hidden = !result;
     resume.hidden = phase !== 'paused';
@@ -118,9 +126,10 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   function createUnit(isPlayer, at, heading, attack) {
     const model = models.actor(group, isPlayer, attack.name);
     const position = terrain.place(model.root.position, at);
+    const attacks = attackSeries(attack);
     return {
       model, position, yaw: heading, speed: 0, dash: 0, blocking: false,
-      swing: attack.duration,
+      attacks, attack: attacks[0], swing: attacks[0].duration, queued: 0,
       health: isPlayer ? MAX_HEALTH : GUARD_HEALTH, hitAt: -Infinity, diedAt: Infinity,
     };
   }
@@ -137,15 +146,16 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     pitch = .29;
     player = Object.assign(createUnit(true, HARBOR, yaw, WEAPONS[0]), {
       invulnerable: 0, dashX: 0, dashZ: 0,
-      stamina: MAX_STAMINA, weapon: 0, ownedWeapons: new Set([0]), blockHitAt: -Infinity
+      stamina: MAX_STAMINA, weapon: 0, ownedWeapons: new Set([0]), blockHitAt: -Infinity, damageFlashAt: -Infinity
     });
+    damageFlash.hidden = true;
     terrain.place(models.dock(group).position, HARBOR);
     guards = GUARDS.map(({ route, gold, weapon = 'sword' }, index) => {
       const waypoints = route.map(point => terrain.place(new Vector(), point));
       const attack = GUARD_WEAPONS[weapon];
       const guard = createUnit(false, route[0], angleTo(waypoints[0], waypoints[1]), attack);
       return Object.assign(guard, {
-        attack, waypoints, waypoint: 1, gold, index, spottedFor: 0, checkIn: index * .021,
+        waypoints, waypoint: 1, gold, index, spottedFor: 0, checkIn: index * .021,
         lastSeen: new Vector(), sidestep: index % 2 ? 1 : -1, blockedFor: 0, hitFlashUntil: 0
       });
     });
@@ -153,12 +163,13 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       const chest = models.chest(group);
       terrain.place(chest.root.position, at);
       chest.root.rotation.y = Math.PI / 8;
-      return { ...chest, id: 'chest-' + index, source: 'chests', gold, weapon };
+      return { ...chest, id: 'chest-' + index, source: 'chests', gold,
+        slot: WEAPONS.findIndex(attack => attack.name === weapon) };
     });
     player.dodgePulse = models.dodgePulse(group);
     player.dodgeFlashAt = -1;
     scene.add(group);
-    models.animate(player, elapsed, 0, WEAPONS[0]);
+    models.animate(player, elapsed, 0, player.attack);
     for (const guard of guards) models.animate(guard, elapsed, 0, guard.attack);
     findInteraction();
     showMessage('goal');
@@ -261,7 +272,8 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       if (range > best || score.collected.has(item.id) || !inReach(player, position, best) ||
         terrain.trace(player.position, position, .85, .3)) continue;
       best = range;
-      nearby = { action: item.lid ? 'chest' : 'loot', item };
+      const newWeapon = item.slot >= 0 && !player.ownedWeapons.has(item.slot);
+      nearby = { action: item.lid ? 'chest' : newWeapon ? 'lootWeapon' : 'loot', item };
     }
     if (!nearby && inReach(player, extractPoint, 2.7)) {
       nearby = { action: totalGold(score) > 0 ? 'extract' : 'needGold' };
@@ -278,11 +290,11 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
         item.lid.rotation.x = -1.02;
         models.highlightChest(item, Infinity, elapsed, camera);
       } else item.root.removeFromParent();
-      if (item.weapon) {
-        const slot = WEAPONS.findIndex(weapon => weapon.name === item.weapon);
+      const { slot } = item;
+      if (slot >= 0 && !player.ownedWeapons.has(slot)) {
         player.ownedWeapons.add(slot);
         equip(slot);
-        showMessage('weaponFound', item.gold, `${slot + 1} · ${t(item.weapon)}`);
+        showMessage('weaponFound', item.gold, `${slot + 1} · ${t(WEAPONS[slot].name)}`);
       } else {
         showMessage('collected', item.gold);
       }
@@ -327,21 +339,31 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     return lockedGuard ? angleTo(player.position, lockedGuard.position) : yaw;
   }
 
-  function updateCamera() {
+  function updateCamera(dt = 0) {
     pivot.copy(player.position);
     pivot.y += 1.38;
+    const reset = !dt || follow.distanceToSquared(pivot) > 25;
+    if (reset) follow.copy(pivot);
+    else follow.lerp(pivot, -Math.expm1(-19 * dt));
     const back = 5.15 * Math.cos(pitch);
-    eye.set(pivot.x - back * Math.sin(yaw), pivot.y + 5.15 * Math.sin(pitch),
-      pivot.z - back * Math.cos(yaw));
+    eye.set(follow.x - back * Math.sin(yaw), follow.y + 5.15 * Math.sin(pitch),
+      follow.z - back * Math.cos(yaw));
     const obstacle = terrain.trace(pivot, eye);
-    if (obstacle) eye.lerp(pivot, clamp(1 - (obstacle.distance - .21) / 5.15, 0, .97));
+    const reach = obstacle ? clamp((obstacle.distance - .21) / pivot.distanceTo(eye), .03, 1) : 1;
+    // Move in immediately to avoid walls, then ease back when the path clears.
+    if (reset || reach < cameraReach) cameraReach = reach;
+    else cameraReach += (reach - cameraReach) * -Math.expm1(-9 * dt);
+    eye.lerp(pivot, 1 - cameraReach);
     camera.position.copy(eye);
+    nextOffset.set(0, 0, 0);
     if (lockedGuard) {
-      aim.copy(lockedGuard.position);
-      aim.y += 1.28;
-      const gap = aim.distanceTo(pivot);
-      camera.lookAt(aim.lerp(pivot, 1 - Math.min(.38, 3 / Math.max(gap, 1))));
-    } else camera.lookAt(pivot);
+      nextOffset.copy(lockedGuard.position);
+      nextOffset.y += 1.28;
+      nextOffset.sub(pivot).multiplyScalar(Math.min(.38, 3 / Math.max(nextOffset.length(), 1)));
+    }
+    if (reset) lockOffset.copy(nextOffset);
+    else lockOffset.lerp(nextOffset, -Math.expm1(-13 * dt));
+    camera.lookAt(aim.copy(follow).add(lockOffset));
     player.model.root.visible = camera.position.distanceTo(pivot) > .75;
     const weapon = WEAPONS[player.weapon];
     reticle.hidden = weapon.name !== 'bow' || !!lockedGuard || player.health <= 0;
@@ -382,24 +404,35 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   }
 
   function equip(slot) {
-    if (!player.ownedWeapons.has(slot) || player.swing < WEAPONS[player.weapon].duration || player.dash > 0) return;
+    if (slot === player.weapon || !player.ownedWeapons.has(slot) ||
+      player.swing < player.attack.duration || player.dash > 0 || isStaggered(player, elapsed)) return;
     player.weapon = slot;
-    player.swing = WEAPONS[slot].duration;
-    models.equip(player.model, WEAPONS[slot].name);
+    player.attacks = attackSeries(WEAPONS[slot]);
+    player.attack = player.attacks[0];
+    player.swing = player.attack.duration;
+    player.queued = 0;
+    models.equip(player.model, player.attack.name);
   }
 
-  function attack() {
-    const weapon = WEAPONS[player.weapon];
-    if (player.swing < weapon.duration || player.dash > 0 || (rightHeld && weapon.name !== 'bow')) return;
-    if (!spendStamina(player, weapon.cost)) {
+  function beginPlayerSwing(link = false) {
+    if (!spendStamina(player, player.attack.cost)) {
       showMessage('exhausted');
+      player.queued = 0;
       return;
     }
     player.yaw = attackHeading();
-    player.swing = 0;
+    if (link) linkSwing(player);
+    else startSwing(player);
+  }
+
+  function attack() {
+    if (player.dash > 0 || isStaggered(player, elapsed) || (rightHeld && player.attack.name !== 'bow')) return;
+    if (player.swing < player.attack.duration) queueSwing(player);
+    else beginPlayerSwing();
   }
 
   function dash() {
+    if (isStaggered(player, elapsed)) return;
     const dodge = beginDodge(player, guards, guard => canHit(terrain, guard, player, guard.attack));
     if (dodge === 'active') return;
     if (dodge === 'exhausted') {
@@ -468,10 +501,22 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     }
   }
 
+  function updateDamageFlash() {
+    const remaining = 1 - (elapsed - player.damageFlashAt) / DAMAGE_FLASH_DURATION;
+    damageFlash.hidden = remaining <= 0;
+    if (remaining > 0) damageFlash.style.opacity = .85 * remaining ** 2;
+  }
+
   function updatePlayer(dt) {
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     const dashing = player.dash > 0;
-    const weapon = WEAPONS[player.weapon];
+    const weapon = player.attack;
+    if (isStaggered(player, elapsed)) {
+      player.speed = 0;
+      recoverStamina(player, dt);
+      models.animate(player, elapsed, dt, weapon);
+      return;
+    }
     const swinging = player.swing < weapon.duration;
     const usingBow = weapon.name === 'bow';
     player.blocking = rightHeld && !usingBow && !swinging && !dashing;
@@ -489,21 +534,26 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
         guards.filter(hittable).sort((a, b) => distance(a.position, player.position) - distance(b.position, player.position))[0];
       if (usingBow) showArrow(player, weapon, guard);
       if (guard) {
-        guard.health = Math.max(0, guard.health - weapon.damage);
-        guard.hitAt = elapsed;
+        applyHit(guard, weapon.damage, elapsed);
         guard.hitFlashUntil = elapsed + .14;
         guard.spottedFor = 3.2;
         guard.lastSeen.copy(player.position);
         if (guard.health === 0) {
           if (guard === lockedGuard) lockedGuard = null;
           guard.diedAt = elapsed;
-          const root = models.coins(group);
+          guard.model.weapon.visible = false;
+          const root = models.guardLoot(group, guard.attack.name);
           root.position.copy(guard.position);
-          items.push({ id: 'soldier-' + guard.index, source: 'soldiers', gold: guard.gold, root });
+          items.push({ id: 'soldier-' + guard.index, source: 'soldiers', gold: guard.gold, root,
+            slot: WEAPONS.findIndex(attack => attack.name === guard.attack.name) });
         }
       }
     }
-    models.animate(player, elapsed, dt, weapon);
+    if (canLinkSwing(player)) {
+      if (rightHeld && !usingBow) player.queued = 0;
+      else beginPlayerSwing(true);
+    }
+    models.animate(player, elapsed, dt, player.attack);
   }
 
   function updateGuard(guard, dt) {
@@ -515,17 +565,29 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     const gap = distance(guard.position, player.position);
     if (gap > 62) return;
     guard.speed = 0;
+    if (isStaggered(guard, elapsed)) {
+      models.animate(guard, elapsed, dt, attack);
+      return;
+    }
     const swinging = guard.swing < attack.duration;
     if (swinging) {
       if (advanceSwing(guard, attack, dt)) {
         const hittable = canHit(terrain, guard, player, attack);
         if (attack.name === 'bow') showArrow(guard, attack, hittable ? player : null);
         if (hittable) {
-          const hit = receiveHit(player, guard);
-          if (hit === 'hit' || hit === 'dead') player.hitAt = elapsed;
+          const hit = receiveHit(player, guard, elapsed);
+          if ((hit === 'hit' || hit === 'dead') && elapsed - player.damageFlashAt >= DAMAGE_FLASH_BUFFER) {
+            player.damageFlashAt = elapsed;
+          }
           if (hit === 'blocked') player.blockHitAt = elapsed;
           if (hit === 'hit' || hit === 'blocked') showMessage(hit);
         }
+      }
+      if (canLinkSwing(guard)) {
+        if (withinWeaponRange(guard, player, attack) && clearAttackPath(terrain, guard, player, attack)) {
+          guard.yaw = angleTo(guard.position, player.position);
+          linkSwing(guard);
+        } else guard.queued = 0;
       }
     } else {
       const home = guard.waypoints[0];
@@ -547,7 +609,8 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       if (chasing && gap <= attack.reach - .25 &&
         withinWeaponRange(guard, player, attack) && clearAttackPath(terrain, guard, player, attack)) {
         guard.yaw = angleTo(guard.position, player.position);
-        guard.swing = 0;
+        guard.queued = Math.floor(Math.random() * guard.attacks.length);
+        startSwing(guard);
       } else if (distance(guard.position, target) < .55) {
         if (!chasing) guard.waypoint = (guard.waypoint + 1) % guard.waypoints.length;
       } else {
@@ -565,7 +628,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
         }
       }
     }
-    models.animate(guard, elapsed, dt, attack, guard.swing < attack.windup,
+    models.animate(guard, elapsed, dt, guard.attack, guard.swing < guard.attack.windup,
       isDodgeWindow(guard));
   }
 
@@ -574,8 +637,9 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     dt = Math.min(dt, .05);
     elapsed += dt;
     if (phase === 'dying') {
+      updateDamageFlash();
       updateArrows();
-      if (models.animate(player, elapsed, dt, WEAPONS[player.weapon])) finish('dead');
+      if (models.animate(player, elapsed, dt, player.attack)) finish('dead');
       return;
     }
     messageTime -= dt;
@@ -585,9 +649,10 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       updateGuard(guard, dt);
       if (!player.health) break;
     }
+    updateDamageFlash();
     updateArrows();
     player.dash = Math.max(0, player.dash - dt);
-    updateCamera();
+    updateCamera(dt);
     updateHighlights();
     findInteraction();
     updateHud();
@@ -598,7 +663,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       releaseMouse();
       player.model.root.visible = true;
       player.diedAt = elapsed;
-      models.animate(player, elapsed, dt, WEAPONS[player.weapon]);
+      models.animate(player, elapsed, dt, player.attack);
     }
   }
 

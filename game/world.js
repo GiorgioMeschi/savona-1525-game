@@ -13,7 +13,7 @@ export const GUARDS = [
   { route: [[-37, 25.35, -39], [-32, 25.73, -35]], gold: 20, weapon: 'spear' },
   { route: [[-35, 26.04, -22], [-42, 25.71, -18]], gold: 20, weapon: 'bow' },
   { route: [[41, 26.47, -42], [39, 26.35, -39]], gold: 22, weapon: 'mace' },
-  { route: [[212, 1.94, -280], [208, 1.94, -280]], gold: 8 },
+  { route: [[212, 1.94, -280], [208, 1.94, -280]], gold: 8, weapon: 'mace' },
   // Outer quays, Brandale and streets west and east of the hill.
   { route: [[287, 1.94, -345], [289, 1.94, -337]], gold: 10, weapon: 'spear' },
   { route: [[267, 1.78, -385], [265, 1.78, -392]], gold: 13 },

@@ -1,8 +1,12 @@
-import { DODGE_DURATION } from './combat.js';
+import { DODGE_DURATION, HIT_STAGGER } from './combat.js';
 
 const CLIP_IMPACT = .55;
-const BLEND_TIME = .09;
-const REACTION_TIME = .30;
+const BLEND_TIME = .15;
+const blendTimes = { Attack: .10, Dodge: .065, Hit: .08 };
+
+export function easePose(progress) {
+  return progress * progress * (3 - 2 * progress);
+}
 
 const configs = {
   Ranger: { scale: 1, groundOffset: .05, impact: .57, deathTime: 1.4 },
@@ -126,9 +130,10 @@ function raiseShield(unit, elapsed, dt) {
   rig.shieldArm.getWorldPosition(block.shoulder);
   block.forearm.sub(block.shoulder).normalize().applyQuaternion(block.inverse);
   block.correction.setFromUnitVectors(block.forearm, block.direction);
-  rig.shieldArm.quaternion.premultiply(block.delta.identity().slerp(block.correction, block.weight));
+  const weight = easePose(block.weight);
+  rig.shieldArm.quaternion.premultiply(block.delta.identity().slerp(block.correction, weight));
   rig.shieldHand.getWorldQuaternion(block.inverse).invert();
-  block.shield.quaternion.slerp(block.inverse.multiply(block.facing).multiply(block.front), block.weight);
+  block.shield.quaternion.slerp(block.inverse.multiply(block.facing).multiply(block.front), weight);
 }
 
 // Map the authored contact pose to the exact time at which gameplay applies damage.
@@ -154,20 +159,26 @@ export function animateCharacter(unit, elapsed, dt, attack) {
   const name = unit.health <= 0 ? 'Death' :
     attacking ? 'Attack' :
     unit.dash > 0 ? 'Dodge' :
-    hitAge < REACTION_TIME && !unit.blocking ? 'Hit' :
+    hitAge < HIT_STAGGER && !unit.blocking ? 'Hit' :
     unit.speed >= 3.8 ? 'Run' : unit.speed > 0 ? 'Walk' : 'Idle';
   const aimed = name === 'Attack' && (attack.name === 'spear' || attack.name === 'bow');
   const clip = rig.poses.get(aimed ? 'Idle' : name === 'Dodge' ? 'Run' : name);
-  if (rig.clipName !== name) {
+  const blendTime = blendTimes[name] ?? BLEND_TIME;
+  const attackStep = name === 'Attack' ? attack.step : undefined;
+  if (rig.clipName !== name || rig.attackStep !== attackStep) {
+    // Keep the stride phase when crossing between walk and run.
+    const last = rig.clipName;
+    const gaitChange = (last === 'Walk' || last === 'Run') && (name === 'Walk' || name === 'Run');
+    const phase = gaitChange ? rig.clipTime / rig.poses.get(last).duration : 0;
     for (const [target, value] of rig.previous) value.copy(target);
-    rig.blend = rig.clipName ? 0 : BLEND_TIME;
+    rig.blend = last ? 0 : blendTime;
     rig.clipName = name;
-    rig.clipTime = 0;
+    rig.attackStep = attackStep;
+    rig.clipTime = phase * clip.duration;
   }
-  const blendTime = name === 'Dodge' ? .045 : BLEND_TIME;
   rig.blend = Math.min(blendTime, rig.blend + dt);
   const dodgeProgress = name === 'Dodge' ? 1 - unit.dash / DODGE_DURATION : 0;
-  const dodgeLean = Math.sin(Math.PI * dodgeProgress);
+  const dodgeLean = Math.sin(Math.PI * dodgeProgress) ** 2;
   if (aimed) {
     rig.clipTime = 0;
   } else if (name === 'Attack') {
@@ -176,13 +187,13 @@ export function animateCharacter(unit, elapsed, dt, attack) {
     // Sample one low push-off and recovery from the locomotion clip without cycling.
     rig.clipTime = clip.duration * (.51 + .35 * dodgeProgress);
   } else if (name === 'Hit') {
-    rig.clipTime = clip.duration * hitAge / REACTION_TIME;
+    rig.clipTime = clip.duration * hitAge / HIT_STAGGER;
   } else if (name === 'Death') {
     rig.clipTime = clip.duration * Math.min(1, (elapsed - unit.diedAt) / rig.deathTime);
   } else {
     rig.clipTime = (rig.clipTime + dt) % clip.duration;
   }
-  const fade = rig.blend / blendTime;
+  const fade = easePose(rig.blend / blendTime);
   for (const { target, interpolate } of clip.tracks) target.fromArray(interpolate.evaluate(rig.clipTime));
   for (const [target, rest] of clip.unkeyed) target.copy(rest);
   if (fade < 1) {

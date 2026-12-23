@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { attackClipTime } from './characters.js';
+import { animateCharacter, attackClipTime } from './characters.js';
 import { GUARD_WEAPONS, WEAPONS } from './combat.js';
 
 test('both character GLBs include their rig, textures and gameplay clips', async () => {
@@ -46,6 +46,25 @@ test('starter sword pauses in the windup and still hits at the authored contact 
   assert.ok(sample(.999) < .57);
   assert.equal(sample(1), .57);
   assert.equal(attackClipTime(attack.duration, attack, 1, .57, true), 1);
+});
+
+test('switching between walk and run preserves the stride phase', () => {
+  const pose = duration => ({ duration, tracks: [], unkeyed: [] });
+  const rig = {
+    poses: new Map([['Walk', pose(1.2)], ['Run', pose(.8)]]),
+    previous: new Map(), clipName: 'Walk', clipTime: .6,
+    wrapper: { rotation: {}, position: {} }
+  };
+  const sword = WEAPONS[0];
+  const unit = { model: { rig }, health: 100, speed: 5.4, swing: sword.duration, hitAt: -Infinity };
+  animateCharacter(unit, 1, .02, sword);
+  assert.equal(rig.clipName, 'Run');
+  assert.ok(Math.abs(rig.clipTime - .42) < 1e-10);
+
+  unit.speed = 2;
+  animateCharacter(unit, 1.02, .02, sword);
+  assert.equal(rig.clipName, 'Walk');
+  assert.ok(Math.abs(rig.clipTime - .65) < 1e-10);
 });
 
 test('equipment GLBs include the modeled parts and fit the attachment axes', async () => {

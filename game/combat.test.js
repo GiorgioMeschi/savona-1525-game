@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceSwing, beginDodge, chooseLockTarget, collectGold, createScore, DODGE_COST, GUARD_WEAPONS,
-  inReach, isDodgeWindow, MAX_HEALTH, MAX_STAMINA, receiveHit, recoverStamina, spendStamina, totalGold, WEAPONS } from './combat.js';
+import { advanceSwing, applyHit, attackSeries, beginDodge, canLinkSwing, chooseLockTarget, collectGold,
+  createScore, DODGE_COST, GUARD_WEAPONS, HIT_STAGGER, inReach, isDodgeWindow, isStaggered,
+  linkSwing, MAX_HEALTH, MAX_STAMINA, queueSwing, receiveHit, recoverStamina, spendStamina,
+  startSwing, totalGold, WEAPONS } from './combat.js';
 import { CHESTS, GUARDS } from './world.js';
 
 const guardSword = GUARD_WEAPONS.sword;
+const playerAttacks = attackSeries(WEAPONS[0]);
 
 const playerAtOrigin = () => ({
   position: { x: 0, y: 1, z: 0 },
   yaw: 0, health: MAX_HEALTH, invulnerable: 0, dash: 0, blocking: false,
-  weapon: 0, swing: WEAPONS[0].duration, stamina: MAX_STAMINA
+  attack: playerAttacks[0], attacks: playerAttacks, queued: 0, hitAt: -Infinity,
+  swing: WEAPONS[0].duration, stamina: MAX_STAMINA
 });
 
 test('a swing resolves once when its windup ends', () => {
@@ -112,9 +116,9 @@ test('early, late and obstructed dodges pay the regular cost', () => {
 test('a raised shield stops a frontal strike and leaves the back exposed', () => {
   const player = playerAtOrigin();
   player.blocking = true;
-  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: 1 } }), 'blocked');
+  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: 1 } }, 1), 'blocked');
   assert.equal(player.health, MAX_HEALTH);
-  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: -1 } }), 'hit');
+  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: -1 } }, 1), 'hit');
   assert.equal(player.health, MAX_HEALTH - guardSword.damage);
 });
 
@@ -122,16 +126,16 @@ test('dashing and recent hits prevent damage and health stops at zero', () => {
   const player = playerAtOrigin();
   const guard = { attack: guardSword, position: { x: 0, z: 1 } };
   player.dash = .2;
-  assert.equal(receiveHit(player, guard), 'miss');
+  assert.equal(receiveHit(player, guard, 1), 'miss');
   player.dash = 0;
-  assert.equal(receiveHit(player, guard), 'hit');
-  assert.equal(receiveHit(player, guard), 'miss');
+  assert.equal(receiveHit(player, guard, 1), 'hit');
+  assert.equal(receiveHit(player, guard, 1.1), 'miss');
   for (let i = 0; i < 6; i++) {
     player.invulnerable = 0;
-    assert.equal(receiveHit(player, guard), i < 5 ? 'hit' : 'dead');
+    assert.equal(receiveHit(player, guard, 2 + i), i < 5 ? 'hit' : 'dead');
   }
   player.invulnerable = 0;
-  assert.equal(receiveHit(player, guard), 'miss');
+  assert.equal(receiveHit(player, guard, 10), 'miss');
   assert.equal(player.health, 0);
 });
 
@@ -168,9 +172,60 @@ test('guard loadouts use their own damage and perfect dodge windows', () => {
     assert.equal(isDodgeWindow(guard), false);
     guard.swing = attack.windup - .12;
     assert.equal(isDodgeWindow(guard), true);
-    assert.equal(receiveHit(player, guard), 'hit');
+    assert.equal(receiveHit(player, guard, 1), 'hit');
     assert.equal(player.health, MAX_HEALTH - attack.damage);
     guard.swing = attack.windup;
     assert.equal(isDodgeWindow(guard), false);
   }
+});
+
+test('one click resolves one strike while two queued clicks cap the sequence at three', () => {
+  const player = playerAtOrigin();
+  startSwing(player);
+  assert.equal(advanceSwing(player, player.attack, player.attack.duration), true);
+  assert.equal(canLinkSwing(player), false);
+  startSwing(player);
+  assert.equal(player.attack.step, 0);
+  assert.equal(queueSwing(player), true);
+  assert.equal(queueSwing(player), true);
+  assert.equal(queueSwing(player), false);
+  for (const step of [0, 1, 2]) {
+    assert.equal(player.attack.step, step);
+    assert.equal(advanceSwing(player, player.attack, player.attack.windup), true);
+    assert.equal(canLinkSwing(player), false);
+    assert.equal(advanceSwing(player, player.attack, .17), false);
+    if (step < 2) {
+      assert.equal(canLinkSwing(player), true);
+      linkSwing(player);
+    }
+  }
+  assert.equal(canLinkSwing(player), false);
+  assert.equal(queueSwing(player), false);
+  assert.equal(advanceSwing(player, player.attack, player.attack.duration), false);
+  startSwing(player);
+  assert.equal(player.attack.step, 0);
+});
+
+test('a damaging hit cancels windup and buffered attacks, while a block preserves them', () => {
+  const player = playerAtOrigin();
+  const guard = { ...playerAtOrigin(), attack: guardSword, position: { x: 0, z: 1 } };
+  startSwing(player);
+  queueSwing(player);
+  player.blocking = true;
+  assert.equal(receiveHit(player, guard, 1), 'blocked');
+  assert.equal(player.queued, 1);
+  player.blocking = false;
+  assert.equal(receiveHit(player, guard, 1), 'hit');
+  assert.equal(player.queued, 0);
+  assert.equal(advanceSwing(player, player.attack, .5), false);
+  assert.equal(isStaggered(player, 1.1), true);
+  assert.equal(isStaggered(player, 1 + HIT_STAGGER + .01), false);
+
+  guard.swing = guard.attack.windup - .10;
+  guard.queued = 2;
+  applyHit(guard, WEAPONS[0].damage, 2);
+  assert.equal(guard.queued, 0);
+  assert.equal(isDodgeWindow(guard), false);
+  assert.equal(advanceSwing(guard, guard.attack, .5), false);
+  assert.equal(isStaggered(guard, 2.1), true);
 });
