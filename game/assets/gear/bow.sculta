@@ -1,0 +1,9 @@
+# The grip is at the origin. The string is drawn by the game between +/- .68.
+def limb(y,w,t) = [(-w,y-t),(w,y-t),(w,y+t),(-w,y+t)]
+stave = loft([(-.68,limb(.115,.013,.012)),(-.57,limb(.014,.019,.016)),(-.38,limb(-.055,.028,.021)),(-.11,limb(-.013,.035,.023)),(.11,limb(-.013,.035,.023)),(.38,limb(-.055,.028,.021)),(.57,limb(.014,.019,.016)),(.68,limb(.115,.013,.012))])
+  | smooth(55) | mat("Honey brown wood",color=(.60,.35,.15),roughness=.69)
+binding = cyl(.047,.19,segs=14,z0=-.095,at=(0,-.013,0))
+  | mat("Leather binding",color=(.23,.113,.063),roughness=.84)
+def horn(z) = cyl(.022,.048,segs=10,z0=z,at=(0,.104,0)) | mat("Black horn",color=(.18,.15,.12),roughness=.37)
+top_nock = horn(.639)
+bottom_nock = horn(-.687)

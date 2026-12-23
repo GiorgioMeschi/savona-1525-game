@@ -1,14 +1,24 @@
 import { animateCharacter, attachShield, instantiateCharacter } from './characters.js';
-import { GUARD_HEALTH } from './combat.js';
+import { GUARD_HEALTH, WEAPONS } from './combat.js';
 
-export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane, BasicMaterial, CanvasTexture }, characters) {
+const STARTER_GRIP = .76;
+const STARTER_CONTACT_GRIP = -.34;
+
+export async function loadGear(Loader) {
+  const loader = new Loader();
+  const names = [...WEAPONS.map(({ name }) => name), 'shield', 'pouch'];
+  const parts = await Promise.all(names.map(async name => {
+    const { scene } = await loader.loadAsync(new URL(`./assets/gear/${name}.glb`, import.meta.url).href);
+    return [name, scene];
+  }));
+  return Object.fromEntries(parts);
+}
+
+export function makeModels({ Group, Mesh, Vector, Box, Cylinder, Material, Plane, BasicMaterial, CanvasTexture }, characters, gear) {
   const cube = new Box(1, 1, 1);
   const round = new Cylinder(.5, .5, 1, 10);
-  const ball = new Sphere(.5, 10, 7);
   const color = (value, metalness = 0, emissive = 0) =>
     new Material({ color: value, roughness: .8, metalness, emissive });
-  const navy = color(0x28586e);
-  const leather = color(0x3e2d24);
   const steel = color(0x929e9f, .52);
   const wood = color(0x643a20);
   const gold = color(0xddab45, .35, 0x684008);
@@ -24,6 +34,15 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
   const barFill = new BasicMaterial({ color: 0xf47365, toneMapped: false });
   const targetMark = new BasicMaterial({ color: 0x88f6e8, toneMapped: false });
   const hitLight = new BasicMaterial({ color: 0xffc7aa, toneMapped: false });
+  const stringMaterial = color(0xc9ae78);
+  const fletching = color(0xd0b695);
+  const up = new Vector(0, 1, 0);
+  const direction = new Vector();
+  const shoulder = new Vector();
+  const handPosition = new Vector();
+  const rotation = new Group().quaternion;
+  const inverse = rotation.clone();
+  const correction = rotation.clone();
   const chestLight = glowMaterial(0xffc46a, [[0, .64], [.25, .48], [.56, .17], [1, 0]]);
   const dodgeLight = glowMaterial(0x82f4ea, [[0, 0], [.45, .05], [.64, .2], [.76, .9], [.84, .54], [1, 0]]);
 
@@ -58,23 +77,24 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
   function equip(model, name) {
     if (model.weaponName === name) return;
     model.weaponName = name;
-    const weapon = model.weapon;
+    const { weapon, rig } = model;
     weapon.clear();
-    part(weapon, cube, leather, 0, -.018, 0, .085, .22, .09);
-    if (name === 'mace') {
-      part(weapon, round, wood, 0, .45, 0, .10, .89, .10);
-      part(weapon, ball, steel, 0, .94, 0, .37, .41, .37);
-      part(weapon, round, steel, 0, .94, 0, .42, .15, .42);
-      return;
+    (name === 'bow' ? rig.shieldHand : rig.weaponHand).add(weapon);
+    weapon.rotation.set(name === 'sword' ? STARTER_GRIP : .50, 0, 0);
+    weapon.add(gear[name].clone(true));
+    if (rig.block) rig.block.shield.visible = name !== 'bow';
+    model.bow = null;
+    if (name === 'bow') {
+      model.bow = {
+        top: part(weapon, round, stringMaterial, 0, .34, -.115, .012, .68, .012),
+        bottom: part(weapon, round, stringMaterial, 0, -.34, -.115, .012, .68, .012),
+        nocked: arrow(weapon)
+      };
+      model.bow.nocked.visible = false;
     }
-    const length = name === 'dagger' ? .40 : name === 'longsword' ? 1.18 : .82;
-    const width = name === 'longsword' ? .14 : .115;
-    part(weapon, cube, gold, 0, .10, 0, name === 'dagger' ? .20 : .31, .068, .09);
-    part(weapon, cube, steel, 0, .13 + length / 2, 0, width, length, .059);
-    part(weapon, cube, steel, 0, .132 + length, 0, width * .7, width * .7, .058).rotation.z = Math.PI / 4;
   }
 
-  function actor(parent, isPlayer) {
+  function actor(parent, isPlayer, name) {
     const root = joint(parent, 0, 0, 0);
     part(root, round, shadow, 0, .022, 0, 1.08, .01, .85);
     const windup = part(root, round, danger, 0, .035, 0, 1.27, .019, 1.27);
@@ -83,15 +103,16 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
     for (const mesh of rig.meshes) mesh.receiveShadow = true;
     const model = { root, windup, rig };
     model.weapon = joint(rig.weaponHand, .015, .078, .025);
-    model.weapon.rotation.x = Math.PI * .66;
-    equip(model, 'sword');
     if (isPlayer) {
       const shield = joint(rig.shieldHand, .06, .07, .015);
       shield.rotation.z = Math.PI / 2;
-      part(shield, round, leather, 0, 0, 0, .47, .095, .55);
-      part(shield, round, navy, 0, .05, 0, .405, .038, .48);
-      part(shield, ball, steel, 0, .083, 0, .14, .095, .14);
+      shield.add(gear.shield.clone(true));
       attachShield(rig, shield);
+      const pouch = gear.pouch.clone(true);
+      pouch.position.set(-.23, .95, -.17);
+      pouch.rotation.y = -2.35;
+      rig.wrapper.add(pouch);
+      rig.pelvis.attach(pouch);
     } else {
       model.baseMaterials = rig.meshes.map(mesh => mesh.material);
       model.flashing = false;
@@ -102,6 +123,7 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
       model.lockMark.rotation.z = Math.PI / 4;
       model.indicator.visible = false;
     }
+    equip(model, name);
     return model;
   }
 
@@ -123,6 +145,68 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
     model.indicator.quaternion.copy(model.root.quaternion).invert().multiply(view.quaternion);
   }
 
+  function aimArm(arm, hand, x, y, z, weight) {
+    // Work in the upper arm's parent space so rotation follows the animated torso.
+    arm.parent.getWorldQuaternion(inverse).invert();
+    direction.set(x, y, z).applyQuaternion(rotation).applyQuaternion(inverse).normalize();
+    hand.getWorldPosition(handPosition);
+    arm.getWorldPosition(shoulder);
+    handPosition.sub(shoulder).applyQuaternion(inverse).normalize();
+    correction.setFromUnitVectors(handPosition, direction);
+    arm.quaternion.premultiply(inverse.identity().slerp(correction, weight));
+  }
+
+  function stretchString(segment, nock, tipY) {
+    direction.set(-nock.x, tipY - nock.y, -.115 - nock.z);
+    segment.position.set(nock.x / 2, (tipY + nock.y) / 2, (nock.z - .115) / 2);
+    segment.scale.y = direction.length();
+    segment.quaternion.setFromUnitVectors(up, direction.normalize());
+  }
+
+  function poseWeapon(unit, swing) {
+    const { root, rig, weapon, weaponName, bow } = unit.model;
+    const active = unit.health > 0 && unit.swing < swing.duration;
+    const before = unit.swing < swing.windup;
+    const windup = active && before ? unit.swing / swing.windup : 0;
+    const contact = active ? (before ? windup :
+      (swing.duration - unit.swing) / (swing.duration - swing.windup)) : 0;
+    if (weaponName === 'sword') {
+      weapon.rotation.x = STARTER_GRIP + (STARTER_CONTACT_GRIP - STARTER_GRIP) * contact ** 2;
+    } else if (weaponName === 'mace') {
+      weapon.rotation.x = .55 - 1.07 * contact ** 2;
+    } else if (active && weaponName === 'spear') {
+      root.getWorldQuaternion(rotation);
+      const thrust = contact ** 4;
+      aimArm(rig.weaponArm, rig.weaponHand, -.27, -.58 + .53 * thrust, .46 + .50 * thrust, Math.min(1, contact * 4));
+      direction.set(0, .43 - .45 * thrust, 1).normalize();
+      correction.setFromUnitVectors(up, direction).premultiply(rotation);
+      rig.weaponHand.getWorldQuaternion(inverse).invert();
+      weapon.rotation.set(.50, 0, 0);
+      weapon.quaternion.slerp(inverse.multiply(correction), Math.min(1, contact * 4));
+    } else if (weaponName === 'spear') {
+      weapon.rotation.set(.50, 0, 0);
+    } else if (bow) {
+      const weight = Math.min(1, contact * 2.4);
+      weapon.rotation.set(.42, 0, -.13);
+      if (weight) {
+        root.getWorldQuaternion(rotation);
+        aimArm(rig.shieldArm, rig.shieldHand, .15, -.03, 1, weight);
+        aimArm(rig.weaponArm, rig.weaponHand, .65, .05 + .25 * windup, 1 - .9 * windup, weight);
+        rig.shieldHand.getWorldQuaternion(inverse).invert();
+        weapon.quaternion.slerp(inverse.multiply(rotation), weight);
+      }
+      const nock = bow.nocked.position.set(0, 0, -.115);
+      if (windup > .30) {
+        rig.weaponHand.getWorldPosition(handPosition);
+        weapon.worldToLocal(handPosition);
+        nock.lerp(handPosition, Math.min(1, (windup - .30) / .30));
+      }
+      stretchString(bow.top, nock, .68);
+      stretchString(bow.bottom, nock, -.68);
+      bow.nocked.visible = windup > .30;
+    }
+  }
+
   function animate(unit, time, dt, swing, tell = false, imminent = false) {
     const { root, windup } = unit.model;
     root.rotation.y = unit.yaw;
@@ -132,7 +216,18 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
       windup.scale.set(size, .019, size);
       windup.material = imminent ? impact : danger;
     }
-    return animateCharacter(unit, time, dt, swing);
+    const finished = animateCharacter(unit, time, dt, swing);
+    poseWeapon(unit, swing);
+    return finished;
+  }
+
+  function arrow(parent) {
+    const root = joint(parent, 0, 0, 0);
+    part(root, cube, wood, 0, 0, .29, .026, .026, .58);
+    part(root, cube, steel, 0, 0, .60, .058, .042, .10);
+    part(root, cube, fletching, 0, 0, .065, .075, .017, .13);
+    part(root, cube, fletching, 0, 0, .065, .017, .075, .13);
+    return root;
   }
 
   function chest(parent) {
@@ -192,5 +287,5 @@ export function makeModels({ Group, Mesh, Box, Cylinder, Sphere, Material, Plane
     return root;
   }
 
-  return { actor, animate, showGuardStatus, chest, highlightChest, dodgePulse, animateDodgePulse, coins, dock, equip };
+  return { actor, animate, showGuardStatus, chest, highlightChest, dodgePulse, animateDodgePulse, coins, dock, equip, arrow };
 }

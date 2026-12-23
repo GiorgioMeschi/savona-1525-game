@@ -1,21 +1,27 @@
 import { advanceSwing, beginDodge, chooseLockTarget, collectGold, createScore, DODGE_COST, faces,
-  GUARD_HEALTH, GUARD_SWING, inReach, isDodgeWindow, LOCK_RANGE, MAX_HEALTH, MAX_STAMINA,
+  GUARD_HEALTH, GUARD_WEAPONS, inReach, isDodgeWindow, LOCK_RANGE, MAX_HEALTH, MAX_STAMINA,
   receiveHit, recoverStamina, spendStamina,
   totalGold, WEAPONS } from './combat.js';
 import { copy } from './copy.js';
 import { loadCharacters } from './characters.js';
-import { makeModels } from './models.js';
+import { loadGear, makeModels } from './models.js';
 import { CHESTS, GUARDS, HARBOR, makeTerrain, PRIAMAR } from './world.js';
 
 const weaponKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'Escape', ...weaponKeys]);
+const ARROW_HEIGHT = 1.25;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const distance = (from, to) => Math.hypot(to.x - from.x, to.z - from.z);
+const withinWeaponRange = (attacker, target, attack) =>
+  inReach(attacker, target.position, attack.reach, attack.name === 'bow' ? 4 : 1.5);
+const clearAttackPath = (terrain, attacker, target, attack) => {
+  const height = attack.name === 'bow' ? ARROW_HEIGHT : 1.05;
+  return !terrain.trace(attacker.position, target.position, height, height);
+};
 const canHit = (terrain, attacker, target, attack) =>
-  inReach(attacker, target.position, attack.reach) &&
-  faces(attacker, target.position, attack.arc) &&
-  !terrain.trace(attacker.position, target.position, 1.05, 1.05);
+  withinWeaponRange(attacker, target, attack) && faces(attacker, target.position, attack.arc) &&
+  clearAttackPath(terrain, attacker, target, attack);
 
 export function mountGame({ three, camera, canvas, scene, prepare, enter, leave, raycast, onLanguage }) {
   const { Group, Vector } = three;
@@ -27,6 +33,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   const restart = get('restart');
   const exit = get('exit');
   const panel = get('panel');
+  const reticle = get('aim');
   const prompt = get('prompt');
   const notice = get('notice');
   const keys = new Set();
@@ -38,7 +45,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   const hillPoint = new Vector(...PRIAMAR);
   let language = 'en';
   let phase = 'idle';
-  let models, group, player, score, guards, items;
+  let models, group, player, score, guards, items, arrows;
   let yaw = 0, pitch = .29, elapsed = 0;
   let rightHeld = false, didLock = false;
   let message = '', messageTime = 0, outcome = '';
@@ -82,6 +89,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
 
   function updatePanel() {
     panel.hidden = phase === 'running' || phase === 'dying' || phase === 'idle';
+    if (phase !== 'running') reticle.hidden = true;
     const result = phase === 'result';
     get('breakdown').hidden = !result;
     resume.hidden = phase !== 'paused';
@@ -107,12 +115,12 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     updatePanel();
   });
 
-  function createUnit(isPlayer, at, heading) {
-    const model = models.actor(group, isPlayer);
+  function createUnit(isPlayer, at, heading, attack) {
+    const model = models.actor(group, isPlayer, attack.name);
     const position = terrain.place(model.root.position, at);
     return {
       model, position, yaw: heading, speed: 0, dash: 0, blocking: false,
-      swing: isPlayer ? WEAPONS[0].duration : GUARD_SWING.duration,
+      swing: attack.duration,
       health: isPlayer ? MAX_HEALTH : GUARD_HEALTH, hitAt: -Infinity, diedAt: Infinity,
     };
   }
@@ -121,21 +129,23 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     group = new Group();
     group.name = 'Savona game';
     score = createScore();
+    arrows = [];
     elapsed = 0;
     lockedGuard = null;
     hiddenFor = 0;
     yaw = -Math.PI / 2;
     pitch = .29;
-    player = Object.assign(createUnit(true, HARBOR, yaw), {
+    player = Object.assign(createUnit(true, HARBOR, yaw, WEAPONS[0]), {
       invulnerable: 0, dashX: 0, dashZ: 0,
-      stamina: MAX_STAMINA, weapon: 0, ownedWeapons: new Set([0])
+      stamina: MAX_STAMINA, weapon: 0, ownedWeapons: new Set([0]), blockHitAt: -Infinity
     });
     terrain.place(models.dock(group).position, HARBOR);
-    guards = GUARDS.map(({ route, gold }, index) => {
+    guards = GUARDS.map(({ route, gold, weapon = 'sword' }, index) => {
       const waypoints = route.map(point => terrain.place(new Vector(), point));
-      const guard = createUnit(false, route[0], angleTo(waypoints[0], waypoints[1]));
+      const attack = GUARD_WEAPONS[weapon];
+      const guard = createUnit(false, route[0], angleTo(waypoints[0], waypoints[1]), attack);
       return Object.assign(guard, {
-        waypoints, waypoint: 1, gold, index, spottedFor: 0, checkIn: index * .021,
+        attack, waypoints, waypoint: 1, gold, index, spottedFor: 0, checkIn: index * .021,
         lastSeen: new Vector(), sidestep: index % 2 ? 1 : -1, blockedFor: 0, hitFlashUntil: 0
       });
     });
@@ -149,7 +159,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     player.dodgeFlashAt = -1;
     scene.add(group);
     models.animate(player, elapsed, 0, WEAPONS[0]);
-    for (const guard of guards) models.animate(guard, elapsed, 0, GUARD_SWING);
+    for (const guard of guards) models.animate(guard, elapsed, 0, guard.attack);
     findInteraction();
     showMessage('goal');
     messageTime = 5;
@@ -185,8 +195,10 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     updatePanel();
     requestMouse();
     try {
-      const [, characters] = await Promise.all([prepare(), models ? null : loadCharacters(three.Loader)]);
-      models ??= makeModels(three, characters);
+      const [, characters, gear] = await Promise.all([
+        prepare(), models ? null : loadCharacters(three.Loader), models ? null : loadGear(three.Loader)
+      ]);
+      models ??= makeModels(three, characters, gear);
       createRun();
       phase = 'running';
       get('hud').hidden = false;
@@ -232,7 +244,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     clearInput();
     releaseMouse();
     if (group) scene.remove(group);
-    group = player = guards = items = score = null;
+    group = player = guards = items = arrows = score = null;
     lockedGuard = null;
     ui.hidden = true;
     document.body.classList.remove('ingame');
@@ -331,11 +343,21 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       camera.lookAt(aim.lerp(pivot, 1 - Math.min(.38, 3 / Math.max(gap, 1))));
     } else camera.lookAt(pivot);
     player.model.root.visible = camera.position.distanceTo(pivot) > .75;
+    const weapon = WEAPONS[player.weapon];
+    reticle.hidden = weapon.name !== 'bow' || !!lockedGuard || player.health <= 0;
+    if (!reticle.hidden) {
+      const range = weapon.reach * .6;
+      camera.updateMatrixWorld();
+      aim.set(player.position.x + Math.sin(yaw) * range, player.position.y + ARROW_HEIGHT,
+        player.position.z + Math.cos(yaw) * range).project(camera);
+      reticle.style.left = `${(1 + aim.x) * 50}%`;
+      reticle.style.top = `${(1 - aim.y) * 50}%`;
+    }
   }
 
   function updateHighlights() {
     for (const guard of guards) {
-      const engaged = (guard.spottedFor > 0 || guard.swing < GUARD_SWING.duration) &&
+      const engaged = (guard.spottedFor > 0 || guard.swing < guard.attack.duration) &&
         distance(player.position, guard.position) < LOCK_RANGE + 4;
       models.showGuardStatus(guard, elapsed, engaged, guard === lockedGuard, camera);
     }
@@ -368,7 +390,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
 
   function attack() {
     const weapon = WEAPONS[player.weapon];
-    if (player.swing < weapon.duration || player.dash > 0 || rightHeld) return;
+    if (player.swing < weapon.duration || player.dash > 0 || (rightHeld && weapon.name !== 'bow')) return;
     if (!spendStamina(player, weapon.cost)) {
       showMessage('exhausted');
       return;
@@ -378,7 +400,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   }
 
   function dash() {
-    const dodge = beginDodge(player, guards, guard => canHit(terrain, guard, player, GUARD_SWING));
+    const dodge = beginDodge(player, guards, guard => canHit(terrain, guard, player, guard.attack));
     if (dodge === 'active') return;
     if (dodge === 'exhausted') {
       showMessage('exhausted');
@@ -412,24 +434,60 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     };
   }
 
+  // Damage is evaluated at release. The arrow shows the shot's path afterwards.
+  function showArrow(attacker, attack, target) {
+    const start = attacker.position.clone();
+    start.y += ARROW_HEIGHT;
+    const end = target ? target.position.clone() : start.clone();
+    if (target) {
+      end.y += ARROW_HEIGHT;
+    } else {
+      end.x += Math.sin(attacker.yaw) * attack.reach;
+      end.z += Math.cos(attacker.yaw) * attack.reach;
+    }
+    const wall = terrain.trace(start, end);
+    if (wall) end.copy(wall.point);
+    const length = start.distanceTo(end);
+    if (length < .25) return;
+    const arrow = models.arrow(group);
+    arrow.position.copy(start);
+    arrow.lookAt(end);
+    arrows.push({ arrow, start, end, time: elapsed, duration: Math.max(.07, length / 75) });
+  }
+
+  function updateArrows() {
+    for (let index = arrows.length - 1; index >= 0; index--) {
+      const { arrow, start, end, time, duration } = arrows[index];
+      const progress = (elapsed - time) / duration;
+      if (progress >= 1) {
+        arrow.removeFromParent();
+        arrows.splice(index, 1);
+      } else {
+        arrow.position.lerpVectors(start, end, progress);
+      }
+    }
+  }
+
   function updatePlayer(dt) {
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     const dashing = player.dash > 0;
     const weapon = WEAPONS[player.weapon];
     const swinging = player.swing < weapon.duration;
-    player.blocking = rightHeld && !swinging && !dashing;
+    const usingBow = weapon.name === 'bow';
+    player.blocking = rightHeld && !usingBow && !swinging && !dashing;
     recoverStamina(player, dt);
     const direction = dashing ? { x: player.dashX, z: player.dashZ } : movement();
-    const speed = dashing ? 12 : player.blocking ? 2.05 : swinging ? 2.6 : 5.4;
+    const speed = dashing ? 12 : player.blocking || (swinging && usingBow) ? 2.05 : swinging ? 2.6 : 5.4;
     const avoid = guards.find(guard => guard.health > 0 && inReach(player, guard.position, 1.45));
     player.speed = moveUnit(player, direction.x * speed * dt, direction.z * speed * dt,
       avoid?.position) ? speed : 0;
-    if (player.blocking || (lockedGuard && !dashing)) player.yaw = attackHeading();
+    if (player.blocking || (!dashing && (lockedGuard || (swinging && usingBow)))) player.yaw = attackHeading();
     else if (!swinging && (direction.x || direction.z)) player.yaw = Math.atan2(direction.x, direction.z);
     if (advanceSwing(player, weapon, dt)) {
       const hittable = unit => unit.health > 0 && canHit(terrain, player, unit, weapon);
       const guard = lockedGuard && hittable(lockedGuard) ? lockedGuard :
         guards.filter(hittable).sort((a, b) => distance(a.position, player.position) - distance(b.position, player.position))[0];
+      if (usingBow) showArrow(player, weapon, guard);
       if (guard) {
         guard.health = Math.max(0, guard.health - weapon.damage);
         guard.hitAt = elapsed;
@@ -449,19 +507,25 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   }
 
   function updateGuard(guard, dt) {
+    const { attack } = guard;
     if (guard.health === 0) {
-      if (!guard.deathComplete) guard.deathComplete = models.animate(guard, elapsed, dt, GUARD_SWING);
+      if (!guard.deathComplete) guard.deathComplete = models.animate(guard, elapsed, dt, attack);
       return;
     }
     const gap = distance(guard.position, player.position);
     if (gap > 62) return;
     guard.speed = 0;
-    const swinging = guard.swing < GUARD_SWING.duration;
+    const swinging = guard.swing < attack.duration;
     if (swinging) {
-      if (advanceSwing(guard, GUARD_SWING, dt) && canHit(terrain, guard, player, GUARD_SWING)) {
-        const hit = receiveHit(player, guard);
-        if (hit === 'hit' || hit === 'dead') player.hitAt = elapsed;
-        if (hit === 'hit' || hit === 'blocked') showMessage(hit);
+      if (advanceSwing(guard, attack, dt)) {
+        const hittable = canHit(terrain, guard, player, attack);
+        if (attack.name === 'bow') showArrow(guard, attack, hittable ? player : null);
+        if (hittable) {
+          const hit = receiveHit(player, guard);
+          if (hit === 'hit' || hit === 'dead') player.hitAt = elapsed;
+          if (hit === 'blocked') player.blockHitAt = elapsed;
+          if (hit === 'hit' || hit === 'blocked') showMessage(hit);
+        }
       }
     } else {
       const home = guard.waypoints[0];
@@ -480,8 +544,8 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       }
       const chasing = guard.spottedFor > 0;
       const target = chasing ? guard.lastSeen : guard.waypoints[guard.waypoint];
-      if (chasing && inReach(guard, player.position, 1.65) &&
-        !terrain.trace(guard.position, player.position, 1.05, 1.05)) {
+      if (chasing && gap <= attack.reach - .25 &&
+        withinWeaponRange(guard, player, attack) && clearAttackPath(terrain, guard, player, attack)) {
         guard.yaw = angleTo(guard.position, player.position);
         guard.swing = 0;
       } else if (distance(guard.position, target) < .55) {
@@ -501,7 +565,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
         }
       }
     }
-    models.animate(guard, elapsed, dt, GUARD_SWING, guard.swing < GUARD_SWING.windup,
+    models.animate(guard, elapsed, dt, attack, guard.swing < attack.windup,
       isDodgeWindow(guard));
   }
 
@@ -510,6 +574,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
     dt = Math.min(dt, .05);
     elapsed += dt;
     if (phase === 'dying') {
+      updateArrows();
       if (models.animate(player, elapsed, dt, WEAPONS[player.weapon])) finish('dead');
       return;
     }
@@ -520,6 +585,7 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
       updateGuard(guard, dt);
       if (!player.health) break;
     }
+    updateArrows();
     player.dash = Math.max(0, player.dash - dt);
     updateCamera();
     updateHighlights();

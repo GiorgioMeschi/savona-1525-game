@@ -1,3 +1,5 @@
+import { DODGE_DURATION } from './combat.js';
+
 const CLIP_IMPACT = .55;
 const BLEND_TIME = .09;
 const REACTION_TIME = .30;
@@ -82,9 +84,11 @@ export function instantiateCharacter(parent, asset) {
   }
   return {
     mesh: meshes[0], meshes, wrapper: parent, poses, previous,
+    pelvis: body.getObjectByName('pelvis'),
     weaponHand: body.getObjectByName('hand_r'),
     shieldHand: body.getObjectByName('hand_l'),
     shieldArm: body.getObjectByName('upperarm_l'),
+    weaponArm: body.getObjectByName('upperarm_r'),
     indicatorHeight: config.indicatorHeight,
     impact: config.impact ?? CLIP_IMPACT,
     deathTime: config.deathTime ?? poses.get('Death').duration,
@@ -103,7 +107,7 @@ export function attachShield(rig, shield) {
   };
 }
 
-function raiseShield(unit, dt) {
+function raiseShield(unit, elapsed, dt) {
   const { rig, root } = unit.model;
   const block = rig.block;
   if (!block) return;
@@ -115,7 +119,9 @@ function raiseShield(unit, dt) {
 
   root.getWorldQuaternion(block.facing);
   rig.shieldArm.parent.getWorldQuaternion(block.inverse).invert();
-  block.direction.set(-.32, -.3, .90).normalize().applyQuaternion(block.facing).applyQuaternion(block.inverse);
+  const recoil = Math.max(0, 1 - (elapsed - unit.blockHitAt) / .19);
+  block.direction.set(-.32, -.30 - .23 * recoil, .90 - .32 * recoil)
+    .normalize().applyQuaternion(block.facing).applyQuaternion(block.inverse);
   rig.shieldHand.getWorldPosition(block.forearm);
   rig.shieldArm.getWorldPosition(block.shoulder);
   block.forearm.sub(block.shoulder).normalize().applyQuaternion(block.inverse);
@@ -126,8 +132,17 @@ function raiseShield(unit, dt) {
 }
 
 // Map the authored contact pose to the exact time at which gameplay applies damage.
-export function attackClipTime(clock, attack, duration, impact = CLIP_IMPACT) {
-  if (clock < attack.windup) return duration * impact * clock / attack.windup;
+export function attackClipTime(clock, attack, duration, impact = CLIP_IMPACT, starterSword = false) {
+  if (clock < attack.windup) {
+    let progress = clock / attack.windup;
+    if (starterSword) {
+      // Draw back, hold the raised blade briefly, then accelerate into contact.
+      if (progress < .45) progress *= .53 / .45;
+      else if (progress < .72) progress = .53 + (progress - .45) * .05 / .27;
+      else progress = .58 + (progress - .72) * .42 / .28;
+    }
+    return duration * impact * progress;
+  }
   const recovery = (clock - attack.windup) / (attack.duration - attack.windup);
   return duration * (impact + (1 - impact) * recovery);
 }
@@ -138,28 +153,36 @@ export function animateCharacter(unit, elapsed, dt, attack) {
   const attacking = unit.swing < attack.duration;
   const name = unit.health <= 0 ? 'Death' :
     attacking ? 'Attack' :
-    unit.dash > 0 ? 'Run' :
+    unit.dash > 0 ? 'Dodge' :
     hitAge < REACTION_TIME && !unit.blocking ? 'Hit' :
     unit.speed >= 3.8 ? 'Run' : unit.speed > 0 ? 'Walk' : 'Idle';
-  const clip = rig.poses.get(name);
+  const aimed = name === 'Attack' && (attack.name === 'spear' || attack.name === 'bow');
+  const clip = rig.poses.get(aimed ? 'Idle' : name === 'Dodge' ? 'Run' : name);
   if (rig.clipName !== name) {
     for (const [target, value] of rig.previous) value.copy(target);
     rig.blend = rig.clipName ? 0 : BLEND_TIME;
     rig.clipName = name;
     rig.clipTime = 0;
   }
-  rig.blend = Math.min(BLEND_TIME, rig.blend + dt);
-  if (name === 'Attack') {
-    rig.clipTime = attackClipTime(unit.swing, attack, clip.duration, rig.impact);
+  const blendTime = name === 'Dodge' ? .045 : BLEND_TIME;
+  rig.blend = Math.min(blendTime, rig.blend + dt);
+  const dodgeProgress = name === 'Dodge' ? 1 - unit.dash / DODGE_DURATION : 0;
+  const dodgeLean = Math.sin(Math.PI * dodgeProgress);
+  if (aimed) {
+    rig.clipTime = 0;
+  } else if (name === 'Attack') {
+    rig.clipTime = attackClipTime(unit.swing, attack, clip.duration, rig.impact, attack.name === 'sword' || attack.name === 'mace');
+  } else if (name === 'Dodge') {
+    // Sample one low push-off and recovery from the locomotion clip without cycling.
+    rig.clipTime = clip.duration * (.51 + .35 * dodgeProgress);
   } else if (name === 'Hit') {
     rig.clipTime = clip.duration * hitAge / REACTION_TIME;
   } else if (name === 'Death') {
     rig.clipTime = clip.duration * Math.min(1, (elapsed - unit.diedAt) / rig.deathTime);
   } else {
-    const pace = unit.dash > 0 ? 1.8 : 1;
-    rig.clipTime = (rig.clipTime + dt * pace) % clip.duration;
+    rig.clipTime = (rig.clipTime + dt) % clip.duration;
   }
-  const fade = rig.blend / BLEND_TIME;
+  const fade = rig.blend / blendTime;
   for (const { target, interpolate } of clip.tracks) target.fromArray(interpolate.evaluate(rig.clipTime));
   for (const [target, rest] of clip.unkeyed) target.copy(rest);
   if (fade < 1) {
@@ -168,7 +191,8 @@ export function animateCharacter(unit, elapsed, dt, attack) {
       else target.lerp(from, 1 - fade);
     }
   }
-  rig.wrapper.rotation.x = unit.dash > 0 ? .24 : 0;
-  raiseShield(unit, dt);
+  rig.wrapper.rotation.x = .18 * dodgeLean;
+  rig.wrapper.position.y = dodgeLean ? -.055 * dodgeLean : 0;
+  raiseShield(unit, elapsed, dt);
   return name === 'Death' && rig.clipTime >= clip.duration;
 }

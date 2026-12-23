@@ -1,0 +1,15 @@
+# Starter sword. The hand sits at the origin and the blade points up.
+shoulder = [(-.057,0),(0,-.024),(.057,0),(0,.024)]
+edge = [(-.041,0),(0,-.017),(.041,0),(0,.017)]
+point = [(-.002,0),(0,-.001),(.002,0),(0,.001)]
+blade = loft([(.12,shoulder),(.64,edge),(.96,point)])
+  | mat("Polished steel",color=(.72,.76,.80),metallic=.62,roughness=.28)
+guard = loft([(.068,[(-.162,-.025),(.162,-.025),(.162,.025),(-.162,.025)]),(.092,[(-.174,-.027),(.174,-.027),(.174,.027),(-.174,.027)]),(.124,[(-.143,-.020),(.143,-.020),(.143,.020),(-.143,.020)])])
+  | mat("Darkened steel",color=(.30,.32,.34),metallic=.55,roughness=.36)
+grip = cyl(.039,.193,segs=12,z0=-.115)
+  | scale(1,.82,1) | mat("Corded brown leather",color=(.25,.12,.069),roughness=.82)
+def collar(z) = cyl(.044,.018,segs=12,z0=z) | scale(1,.86,1) | mat("Brass collars",color=(.58,.40,.19),metallic=.55,roughness=.39)
+lower_collar = collar(-.121)
+upper_collar = collar(.053)
+pommel = revolve([(0,-.194),(.037,-.192),(.057,-.174),(.057,-.146),(.036,-.119),(0,-.118)],segs=12)
+  | scale(1,.76,1) | mat("Darkened steel",color=(.30,.32,.34),metallic=.55,roughness=.36)

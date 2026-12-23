@@ -9,7 +9,7 @@ export const copy = {
     needGold: 'Collect some gold before returning here.', collected: '+{gold} gold',
     hit: 'You were hit', blocked: 'Attack blocked', error: 'Could not start the run',
     dashReady: 'Dodge ready', dodging: 'Dodging', timedDodgeOnly: 'Timed dodge only',
-    stamina: 'Stamina', weapon: 'Weapon', sword: 'Sword', dagger: 'Dagger', longsword: 'Longsword', mace: 'Mace',
+    stamina: 'Stamina', weapon: 'Weapon', sword: 'Sword', mace: 'Mace', spear: 'Spear', bow: 'Bow',
     exhausted: 'Low stamina', perfectDodge: 'Perfect dodge · No stamina spent',
     weaponFound: '+{gold} gold · Found {weapon}', noTarget: 'No soldier in sight'
   },
@@ -23,7 +23,7 @@ export const copy = {
     needGold: 'Raccogli dell’oro prima di tornare qui.', collected: '+{gold} oro',
     hit: 'Ti hanno colpito', blocked: 'Attacco parato', error: 'Impossibile iniziare la partita',
     dashReady: 'Schivata pronta', dodging: 'Schivata in corso', timedDodgeOnly: 'Solo schivata al momento giusto',
-    stamina: 'Vigore', weapon: 'Arma', sword: 'Spada', dagger: 'Pugnale', longsword: 'Spada lunga', mace: 'Mazza',
+    stamina: 'Vigore', weapon: 'Arma', sword: 'Spada', mace: 'Mazza', spear: 'Lancia', bow: 'Arco',
     exhausted: 'Vigore insufficiente', perfectDodge: 'Schivata perfetta · Nessun vigore speso',
     weaponFound: '+{gold} oro · Hai trovato {weapon}', noTarget: 'Nessun soldato in vista'
   }

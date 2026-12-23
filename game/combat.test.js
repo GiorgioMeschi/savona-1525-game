@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceSwing, beginDodge, chooseLockTarget, collectGold, createScore, DODGE_COST, GUARD_SWING, MAX_HEALTH,
-  MAX_STAMINA, receiveHit, recoverStamina, spendStamina, totalGold, WEAPONS } from './combat.js';
+import { advanceSwing, beginDodge, chooseLockTarget, collectGold, createScore, DODGE_COST, GUARD_WEAPONS,
+  inReach, isDodgeWindow, MAX_HEALTH, MAX_STAMINA, receiveHit, recoverStamina, spendStamina, totalGold, WEAPONS } from './combat.js';
+import { CHESTS, GUARDS } from './world.js';
+
+const guardSword = GUARD_WEAPONS.sword;
 
 const playerAtOrigin = () => ({
   position: { x: 0, y: 1, z: 0 },
@@ -72,7 +75,7 @@ test('stamina recovers standing or walking and pauses during a combat action', (
 
 test('a late dodge against a threatening strike costs nothing even at zero stamina', () => {
   const player = playerAtOrigin();
-  const guard = { health: 100, swing: GUARD_SWING.windup - .20 };
+  const guard = { attack: guardSword, health: 100, swing: guardSword.windup - .20 };
   player.stamina = 0;
   assert.equal(beginDodge(player, [guard], () => true), 'perfect');
   assert.equal(player.stamina, 0);
@@ -96,7 +99,7 @@ test('ordinary dodges can start as soon as the previous one ends if stamina rema
 test('early, late and obstructed dodges pay the regular cost', () => {
   for (const [sinceImpact, clear] of [[-.23, true], [.01, true], [-.10, false]]) {
     const player = playerAtOrigin();
-    assert.equal(beginDodge(player, [{ health: 100, swing: GUARD_SWING.windup + sinceImpact }], () => clear), 'dash');
+    assert.equal(beginDodge(player, [{ attack: guardSword, health: 100, swing: guardSword.windup + sinceImpact }], () => clear), 'dash');
     assert.equal(player.stamina, MAX_STAMINA - DODGE_COST);
   }
   const player = playerAtOrigin();
@@ -109,15 +112,15 @@ test('early, late and obstructed dodges pay the regular cost', () => {
 test('a raised shield stops a frontal strike and leaves the back exposed', () => {
   const player = playerAtOrigin();
   player.blocking = true;
-  assert.equal(receiveHit(player, { position: { x: 0, z: 1 } }), 'blocked');
+  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: 1 } }), 'blocked');
   assert.equal(player.health, MAX_HEALTH);
-  assert.equal(receiveHit(player, { position: { x: 0, z: -1 } }), 'hit');
-  assert.equal(player.health, MAX_HEALTH - GUARD_SWING.damage);
+  assert.equal(receiveHit(player, { attack: guardSword, position: { x: 0, z: -1 } }), 'hit');
+  assert.equal(player.health, MAX_HEALTH - guardSword.damage);
 });
 
 test('dashing and recent hits prevent damage and health stops at zero', () => {
   const player = playerAtOrigin();
-  const guard = { position: { x: 0, z: 1 } };
+  const guard = { attack: guardSword, position: { x: 0, z: 1 } };
   player.dash = .2;
   assert.equal(receiveHit(player, guard), 'miss');
   player.dash = 0;
@@ -142,4 +145,32 @@ test('gold from distinct sources counts once and a new run starts at zero', () =
   assert.equal(score.soldiers, 15);
   assert.equal(totalGold(score), 85);
   assert.equal(totalGold(createScore()), 0);
+});
+
+test('the hotkeys and chests provide four weapons with distinct reach and damage', () => {
+  const [sword, mace, spear, bow] = WEAPONS;
+  assert.deepEqual(WEAPONS.map(({ name }) => name), ['sword', 'mace', 'spear', 'bow']);
+  assert.deepEqual(new Set(CHESTS.flatMap(({ weapon }) => weapon ? [weapon] : [])), new Set(['mace', 'spear', 'bow']));
+  assert.ok(mace.damage > sword.damage && mace.windup > sword.windup);
+  assert.equal(spear.damage, sword.damage);
+  assert.ok(bow.damage < sword.damage);
+  const target = { x: 0, y: 1, z: 3 };
+  assert.equal(inReach(playerAtOrigin(), target, sword.reach), false);
+  assert.equal(inReach(playerAtOrigin(), target, spear.reach), true);
+  assert.ok(bow.reach > spear.reach);
+});
+
+test('guard loadouts use their own damage and perfect dodge windows', () => {
+  assert.deepEqual(new Set(GUARDS.map(({ weapon = 'sword' }) => weapon)), new Set(Object.keys(GUARD_WEAPONS)));
+  for (const attack of Object.values(GUARD_WEAPONS)) {
+    const guard = { attack, health: 100, position: { x: 0, z: 1 }, swing: attack.windup - .23 };
+    const player = playerAtOrigin();
+    assert.equal(isDodgeWindow(guard), false);
+    guard.swing = attack.windup - .12;
+    assert.equal(isDodgeWindow(guard), true);
+    assert.equal(receiveHit(player, guard), 'hit');
+    assert.equal(player.health, MAX_HEALTH - attack.damage);
+    guard.swing = attack.windup;
+    assert.equal(isDodgeWindow(guard), false);
+  }
 });

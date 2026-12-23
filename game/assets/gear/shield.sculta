@@ -1,0 +1,18 @@
+# Small shield. The face is on the positive Z side.
+rim = [(-.195,.214),(.195,.214),(.223,.17),(.211,-.019),(.146,-.157),(0,-.275),(-.146,-.157),(-.211,-.019),(-.223,.17)]
+blank = extrude2d(rim,-.045,.027)
+  | mat("Iron bound rim",color=(.35,.37,.38),metallic=.51,roughness=.46)
+face = extrude2d(rim,.018,.052) | scale(.90,.91,1)
+  | mat("Indigo painted wood",color=(.16,.33,.41),roughness=.72)
+cross = extrude2d([(-.023,-.193),(.023,-.193),(.023,.017),(.156,.017),(.156,.058),(.023,.058),(.023,.177),(-.023,.177),(-.023,.058),(-.156,.058),(-.156,.017),(-.023,.017)],.049,.057)
+  | mat("Warm linen paint",color=(.81,.72,.53),roughness=.76)
+boss = revolve([(0,.051),(.076,.051),(.076,.067),(.062,.079),(.044,.105),(.021,.116),(0,.118)],segs=16)
+  | mat("Hammered steel",color=(.54,.56,.58),metallic=.62,roughness=.39)
+def rivet(x,y) = sphere(.014,segs=8,rings=4,at=(x,y,.028)) | mat("Brass rivets",color=(.63,.43,.20),metallic=.55,roughness=.46)
+top_left = rivet(-.177,.194)
+top_right = rivet(.177,.194)
+side_left = rivet(-.196,.040)
+side_right = rivet(.196,.040)
+bottom_left = rivet(-.12,-.15)
+bottom_right = rivet(.12,-.15)
+bottom_tip = rivet(0,-.245)

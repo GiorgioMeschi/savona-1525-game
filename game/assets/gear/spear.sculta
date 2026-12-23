@@ -1,0 +1,14 @@
+# Infantry spear. The grip is behind the midpoint so the point reads from the camera.
+shaft = cyl(.028,1.94,segs=12,z0=-.71)
+  | mat("Ash wood",color=(.49,.31,.16),roughness=.74)
+grip = cyl(.037,.24,segs=12,z0=-.12)
+  | mat("Wrapped leather",color=(.26,.12,.07),roughness=.81)
+foot = cone(.024,.043,.115,segs=12,z0=-.75)
+  | mat("Iron butt cap",color=(.44,.45,.46),metallic=.60,roughness=.42)
+socket = cone(.047,.036,.19,segs=12,z0=1.11)
+  | mat("Darkened socket",color=(.38,.40,.42),metallic=.58,roughness=.39)
+base = [(-.035,0),(0,-.025),(.035,0),(0,.025)]
+shoulder = [(-.089,0),(0,-.024),(.089,0),(0,.024)]
+point = [(-.001,0),(0,-.001),(.001,0),(0,.001)]
+head = loft([(1.26,base),(1.36,shoulder),(1.70,point)])
+  | mat("Polished steel",color=(.73,.76,.80),metallic=.64,roughness=.28)
