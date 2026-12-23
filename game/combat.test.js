@@ -4,7 +4,7 @@ import { advanceSwing, applyHit, attackSeries, beginDodge, canLinkSwing, chooseL
   createScore, DODGE_COST, GUARD_WEAPONS, HIT_STAGGER, inReach, isDodgeWindow, isStaggered,
   linkSwing, MAX_HEALTH, MAX_STAMINA, queueSwing, receiveHit, recoverStamina, spendStamina,
   startSwing, totalGold, WEAPONS } from './combat.js';
-import { CHESTS, GUARDS } from './world.js';
+import { CHESTS, GUARDS, HARBOR } from './world.js';
 
 const guardSword = GUARD_WEAPONS.sword;
 const playerAttacks = attackSeries(WEAPONS[0]);
@@ -177,6 +177,13 @@ test('guard loadouts use their own damage and perfect dodge windows', () => {
     guard.swing = attack.windup;
     assert.equal(isDodgeWindow(guard), false);
   }
+});
+
+test('the first listed guard and the closest guard to the harbor carry maces', () => {
+  const distanceToHarbor = ({ route: [[x, , z]] }) => Math.hypot(x - HARBOR[0], z - HARBOR[2]);
+  const closest = GUARDS.reduce((near, guard) => distanceToHarbor(guard) < distanceToHarbor(near) ? guard : near);
+  assert.equal(GUARDS[0].weapon, 'mace');
+  assert.equal(closest.weapon, 'mace');
 });
 
 test('one click resolves one strike while two queued clicks cap the sequence at three', () => {

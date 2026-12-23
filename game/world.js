@@ -4,7 +4,7 @@ export const HARBOR = [242, 1.82, -281];
 export const PRIAMAR = [-12, 24.7, -50];
 
 export const GUARDS = [
-  { route: [[160, 12.75, -233], [155, 14.22, -220]], gold: 9 },
+  { route: [[160, 12.75, -233], [155, 14.22, -220]], gold: 9, weapon: 'mace' },
   { route: [[88, 12.24, -188], [83, 11.95, -187.5]], gold: 10, weapon: 'spear' },
   { route: [[4, 16.52, -137], [3, 14.38, -151]], gold: 12, weapon: 'bow' },
   { route: [[7, 23.02, -98], [3, 23.48, -84]], gold: 14 },

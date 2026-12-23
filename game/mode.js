@@ -10,8 +10,9 @@ import { CHESTS, GUARDS, HARBOR, makeTerrain, PRIAMAR } from './world.js';
 const weaponKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'Escape', ...weaponKeys]);
 const ARROW_HEIGHT = 1.25;
-const DAMAGE_FLASH_DURATION = .58;
-const DAMAGE_FLASH_BUFFER = .44;
+const DAMAGE_FLASH_HOLD = .14;
+const DAMAGE_FLASH_FADE = .46;
+const DAMAGE_FLASH_BUFFER = .48;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const angleTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const distance = (from, to) => Math.hypot(to.x - from.x, to.z - from.z);
@@ -502,9 +503,9 @@ export function mountGame({ three, camera, canvas, scene, prepare, enter, leave,
   }
 
   function updateDamageFlash() {
-    const remaining = 1 - (elapsed - player.damageFlashAt) / DAMAGE_FLASH_DURATION;
+    const remaining = 1 - clamp((elapsed - player.damageFlashAt - DAMAGE_FLASH_HOLD) / DAMAGE_FLASH_FADE, 0, 1);
     damageFlash.hidden = remaining <= 0;
-    if (remaining > 0) damageFlash.style.opacity = .85 * remaining ** 2;
+    if (remaining > 0) damageFlash.style.opacity = .68 * remaining ** 2;
   }
 
   function updatePlayer(dt) {
